@@ -1,0 +1,62 @@
+<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><title>Bowwow Portal 示意圖</title>
+<style>body{margin:0;background:#05060d}canvas{display:block;width:800px;height:480px}</style>
+<canvas id="c" width="800" height="480"></canvas>
+<script src="snap.js"></script>
+<script>
+// 示意圖：800x480，城市畫面的狀態是假的。預設是一切正常；#busy 有任務在跑；#stuck Hermes 卡住；#code 工坊開工；#backup 備份沒更新；#dgx、#mac、#files 詳細資料小卡（數字和檔名為示意）。
+const c=document.getElementById('c'),g=c.getContext('2d');
+const FONT='"PingFang TC","Hiragino Sans GB","Noto Sans TC",sans-serif';
+const C={cyan:'#36e6ff',pink:'#ff3d9a',orange:'#ff8a2b',green:'#4dffa6',violet:'#a06bff',yellow:'#ffd84a',red:'#ff4a4a'};
+function text(s,x,y,size,col,{align='left',glow=0,weight=600}={}){g.save();g.font=`${weight} ${size}px ${FONT}`;g.textAlign=align;g.textBaseline='middle';if(glow){g.shadowColor=col;g.shadowBlur=glow}g.fillStyle=col;g.fillText(s,x,y);g.restore()}
+function sign(s,px,py,col,sub){g.font=`600 17px ${FONT}`;const w=Math.max(g.measureText(s).width,0)+(sub?0:0)+22;g.save();g.fillStyle='#080a18e8';g.shadowColor=col;g.shadowBlur=10;g.strokeStyle=col;g.lineWidth=2;g.beginPath();g.roundRect(px-w/2,py-14,w,28,5);g.fill();g.stroke();g.restore();text(s,px,py+1,17,'#fff',{align:'center',glow:6})}
+const H=location.hash;
+// 只有有事的人才出現：[居民, 動作 1-4, 腳底 x, 腳底 y, 光圈顏色]
+const cast={'#busy':[['cat',2,356,268,C.orange],['dragon',2,520,196,C.violet]],'#stuck':[['dog',2,394,350,C.cyan],['dragon',4,596,352,C.red]],'#backup':[['dog',2,412,350,C.cyan],['deer',4,334,388,C.red]],'#code':[['fox',2,412,418,C.yellow],['bear',2,580,356,C.red]]}[H]||[];
+const SZ=128; // 一格的顯示大小，人物約佔七成五
+function actor(img,x,y,col,fly){if(!fly){g.save();g.translate(x,y-4);g.scale(1,.45);const G=g.createRadialGradient(0,0,0,0,0,40);G.addColorStop(0,'#000c');G.addColorStop(.55,col+'99');G.addColorStop(1,'transparent');g.fillStyle=G;g.fillRect(-40,-40,80,80);g.restore()}
+  g.drawImage(img,x-SZ/2,y-SZ*.9,SZ,SZ)}
+function button(s,x,y,w,col,fill){g.save();g.shadowColor=col;g.shadowBlur=10;g.fillStyle=fill?col:'#12163a';g.strokeStyle=col;g.lineWidth=2;g.beginPath();g.roundRect(x,y,w,54,10);g.fill();g.stroke();g.restore();text(s,x+w/2,y+28,21,fill?'#10142a':'#fff',{align:'center',weight:700})}
+
+function draw(img){
+  const stuck=H==='#stuck',nobak=H==='#backup',busy=H==='#busy',code=H==='#code';
+  g.imageSmoothingQuality='high';g.drawImage(img.bg,0,0,800,480);
+  // 工坊：沒用 Claude Code / Codex 時熄燈
+  if(!code){g.save();g.fillStyle='#0a0c2480';g.shadowColor='#070818';g.shadowBlur=6;g.beginPath();[[429,330],[446,310],[488,300],[486,284],[492,277],[504,277],[510,284],[509,302],[545,316],[545,368],[470,398],[431,372]].forEach(p=>g.lineTo(...p));g.fill();g.restore()}
+  [...cast].sort((a,b)=>a[3]-b[3]).forEach(([n,p,x,y,col])=>actor(img[n+p],x,y,col,n==='dragon'&&p===2));
+  sign('DGX',238,96,C.orange);sign('Hermes',704,180,stuck?C.red:C.cyan);sign('Mac mini',188,nobak?356:378,C.yellow);sign('備份',480,76,nobak?C.red:C.green);if(code)sign('工坊',664,372,C.orange);
+  g.fillStyle='#12163ae8';g.strokeStyle='#4a5080';g.lineWidth=2;g.beginPath();g.roundRect(12,434,92,36,8);g.fill();g.stroke();text('關螢幕',58,453,16,'#c9cdf0',{align:'center'});
+  // 頂列
+  g.fillStyle='#070817d0';g.fillRect(0,0,800,32);g.fillStyle='#3b2a6a';g.fillRect(0,32,800,1);text('BOWWOW PORTAL',14,17,16,C.cyan,{glow:8,weight:800});text('2026/12/26  22:41',305,17,16,'#e6e9ff',{align:'center'});
+  // 燈：沒用到不亮，使用中綠燈，出錯紅燈
+  const on={'#busy':['DGX','Hermes'],'#code':['Codex','Claude'],'#dgx':['DGX'],'#mac':['Mac']}[H]||[];
+  let sx=786;['Claude','Codex','Hermes','DGX','Mac'].forEach(s=>{const lit=stuck&&s==='Hermes'||nobak&&s==='Mac'?C.red:on.includes(s)?C.green:null,col=lit||'#2c3158';text(s,sx,17,15,lit?'#fff':'#6a70a0',{align:'right'});g.font=`600 15px ${FONT}`;sx-=g.measureText(s).width+10;g.save();g.fillStyle=col;g.shadowColor=col;g.shadowBlur=lit?10:0;g.beginPath();g.arc(sx,16,4.5,0,7);g.fill();g.restore();sx-=18});
+  if(busy||code){g.fillStyle='#070817c0';g.beginPath();g.roundRect(530,440,258,30,6);g.fill();g.fillStyle=C.violet;g.beginPath();g.arc(545,455,4.5,0,7);g.fill();text(code?'Codex　正在改程式':'Hermes　正在查高鐵班表',558,456,16,'#e6e9ff')}
+  if(stuck||nobak){g.save();g.fillStyle='#0a0d24f2';g.strokeStyle=C.red;g.shadowColor=C.red;g.shadowBlur=14;g.lineWidth=2;g.beginPath();g.roundRect(12,394,776,76,12);g.fill();g.stroke();g.restore();
+    text(nobak?'主人，備份沒有更新':'主人，Hermes 的高鐵班表失敗了',34,420,21,'#fff',{weight:700});text(nobak?'最新的是 12/24，今天應該要有 12/25':'22:38 開始，連不上網站，已試 3 次',34,449,16,'#aab0dc');if(stuck)button('重跑',520,405,120,C.cyan,true);button('知道了',654,405,120,'#8f96c8')}
+  if(H==='#dgx'||H==='#mac')card(H.slice(1));if(H==='#files')files();
+}
+const GB=2**30,cap=(u,t)=>t>=1e12?`${(u/1e12).toFixed(1)} / ${(t/1e12).toFixed(1)} TB`:`${Math.round(u/1e9)} / ${Math.round(t/1e9)} GB`;
+function card(k){const d=SNAP[k],dgx=k==='dgx',main=dgx?C.orange:C.yellow;g.fillStyle='#04050dcc';g.fillRect(0,33,800,447);const x=110,y=46,w=580,h=418;
+  g.save();g.fillStyle='#0d1026';g.strokeStyle=main;g.shadowColor=main;g.shadowBlur=18;g.lineWidth=2;g.beginPath();g.roundRect(x,y,w,h,12);g.fill();g.stroke();g.restore();
+  text(dgx?'DGX':'Mac mini',x+24,y+32,22,'#fff',{glow:6,weight:700});text('✕',x+w-30,y+32,24,'#c9cdf0',{align:'center'});
+  const row=(t,yy,p,v,e,col)=>{text(t,x+24,yy,19,'#c9cdf0');g.fillStyle='#1d2244';g.beginPath();g.roundRect(x+100,yy-10,220,20,5);g.fill();g.save();g.fillStyle=col;g.shadowColor=col;g.shadowBlur=10;g.beginPath();g.roundRect(x+100,yy-10,Math.max(220*p,8),20,5);g.fill();g.restore();text(v,x+336,yy,20,'#fff',{weight:700});text(e,x+w-24,yy,19,'#ffb27a',{align:'right'})};
+  const pc=(u,t)=>Math.round(100*u/t)+'%',rows=[];
+  if(dgx)rows.push(['GPU',d.gpu/100,d.gpu+'%',d.gpu_temp+'°C',C.orange]);
+  rows.push(['CPU',d.cpu/100,d.cpu+'%',d.cpu_temp+'°C',C.cyan]);
+  rows.push(['記憶體',d.mem_used/d.mem_total,`${Math.round(d.mem_used/GB)} / ${Math.round(d.mem_total/GB)} GB`,pc(d.mem_used,d.mem_total),C.green]);
+  rows.push(['磁碟',d.disk_used/d.disk_total,cap(d.disk_used,d.disk_total),pc(d.disk_used,d.disk_total),C.violet]);
+  const step=38;rows.forEach(([t,...a],i)=>row(t,y+80+i*step,...a));
+  if(d.backup){const b=d.backup,col={ok:C.green,wait:C.yellow,error:C.red}[b.state],yy=y+194;text('備份',x+24,yy,19,'#c9cdf0');text(b.date||'',x+100,yy,20,'#fff',{weight:700});text(b.note,x+w-24,yy,19,col,{align:'right'})}
+  text('最近 5 分鐘 '+(dgx?'GPU':'CPU'),x+24,y+236,15,'#8f96c8');const gx=x+24,gy=y+322,gw=w-48,n=d.hist.length;
+  g.strokeStyle='#23284d';g.lineWidth=1;[0,33,66].forEach(k=>{g.beginPath();g.moveTo(gx,gy-k);g.lineTo(gx+gw,gy-k);g.stroke()});
+  g.save();g.strokeStyle=main;g.shadowColor=main;g.shadowBlur=8;g.lineWidth=2.5;g.beginPath();d.hist.forEach((v,i)=>g.lineTo(gx+gw*(60-n+i)/59,gy-66*v/100));g.stroke();g.restore();
+  text(dgx?'佔用記憶體':'最忙的程式',x+24,y+354,15,'#8f96c8');d.procs.forEach((p,i)=>{text(p.name,x+124,y+354+i*30,17,'#e6e9ff');text(p.value,x+w-24,y+354+i*30,17,main,{align:'right'})})}
+function files(){const b=SNAP.mac.backup,main={ok:C.green,wait:C.yellow,error:C.red}[b.state],x=60,y=66,w=680,h=360;g.fillStyle='#04050dcc';g.fillRect(0,33,800,447);
+  g.save();g.fillStyle='#0d1026';g.strokeStyle=main;g.shadowColor=main;g.shadowBlur=18;g.lineWidth=2;g.beginPath();g.roundRect(x,y,w,h,12);g.fill();g.stroke();g.restore();
+  text('備份',x+24,y+34,22,'#fff',{glow:6,weight:700});text(b.note,x+w-70,y+34,20,main,{align:'right',weight:700});text('✕',x+w-30,y+34,24,'#c9cdf0',{align:'center'});
+  b.files.forEach((f,i)=>{const yy=y+98+i*56+(i>1?14:0),bak=i%2;if(i===2){g.fillStyle='#2c3158';g.fillRect(x+24,yy-36,w-48,1)}
+    text(f.name,x+24,yy,18,bak?'#8f96c8':'#fff');text(f.time,x+w-96,yy,21,bak?'#aab0dc':main,{align:'right',weight:700});text(f.size,x+w-24,yy,18,'#ffb27a',{align:'right'})});
+  text('每天 09:00 抓前一天的備份',x+24,y+h-26,15,'#8f96c8')}
+const load=(k,u)=>new Promise(r=>{const m=new Image;m.onload=()=>r([k,m]);m.src=u});
+Promise.all([load('bg','assets/city-4.webp'),...cast.map(([n,p])=>load(n+p,`assets/cast/${n}-${p}.png`))]).then(e=>draw(Object.fromEntries(e)));
+</script></html>
