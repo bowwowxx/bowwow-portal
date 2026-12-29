@@ -176,11 +176,6 @@ curl -H "Authorization: Bearer $(cat ~/.config/bowwow-portal/token)" http://127.
 
 `sdkconfig`、`sdkconfig.secrets`、`build/` 含 Wi-Fi 密碼和金鑰。
 
-## 還沒做或沒試過
-
-- 沒試過：備用 Wi-Fi、Mac mini 真正重開機
-- 之後再說：Hermes「重跑」按鈕、Codex 和 Claude 的「允許」按鈕、LINE 通知
-
 ## 美術
 
 城市和居民由 Muse 生成，原圖在 `docs/mockup/`；`docs/mockup/index.html` 是最早的設計稿。居民的造型來自 `../bowwow-ai-town`。中文字型為 Noto Sans CJK TC（`assets/fonts/OFL.txt`）。
