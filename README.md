@@ -184,3 +184,11 @@ curl -H "Authorization: Bearer $(cat ~/.config/bowwow-portal/token)" http://127.
 ## 美術
 
 城市和居民由 Muse 生成，原圖在 `docs/mockup/`；`docs/mockup/index.html` 是最早的設計稿。居民的造型來自 `../bowwow-ai-town`。中文字型為 Noto Sans CJK TC（`assets/fonts/OFL.txt`）。
+
+## 授權
+
+程式碼採用 [MIT License](LICENSE)，以下除外：
+
+- `main/portal_font_*.c`：由 Noto Sans CJK TC 轉出，採用 [SIL Open Font License 1.1](assets/fonts/OFL.txt)
+- `main/waveshare_rgb_lcd_port.*`：來自 Espressif／Waveshare 範例，採用 CC0 1.0
+- 城市和居民的圖（`docs/` 的圖片和 `main/assets/`）：由 Muse 生成，不在 MIT 授權範圍內
