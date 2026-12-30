@@ -1,4 +1,5 @@
-/* 待機小動畫：塔頂燈一直呼吸，小流星 5～10 秒一次，流星雨約 10 分鐘一場，其他的 10～30 秒輪一樣。
+/* 待機小動畫：塔頂燈一直呼吸，小流星 5～10 秒一次，流星雨約 10 分鐘一場。
+ * 全息球和霓虹招牌各自 10～30 秒演一次，其他的 10～30 秒輪一樣。
  * 每一格只重畫有變的小塊。圖由 tools/make_idle_assets.py 產生。 */
 #include "portal_idle.h"
 #include "lvgl.h"
@@ -10,8 +11,8 @@ ASSET(front); ASSET(win_dgx); ASSET(win_hermes); ASSET(lamp); ASSET(neon); ASSET
 
 #define FRAME_MS 33
 #define SHOWER_EVERY (10 * 60 * 1000)
-enum { CAR, WINDOWS, BALL, TUBE, NEON, ROTATING, SHOWER = ROTATING, NONE };
-static const int length[] = {7000, 7000, 6000, 8000, 2600, 10000};
+enum { CAR, WINDOWS, TUBE, ROTATING, SHOWER = ROTATING, NONE };
+static const int length[] = {7000, 7000, 8000, 10000};
 
 typedef struct { float x, y, z; uint32_t start, life; } meteor_t;   /* z：0 遠、1 近 */
 static meteor_t meteors[18];
@@ -24,6 +25,7 @@ static bool running, tube_ok;
 static int act = NONE, last_act = NONE;
 static uint32_t now, act_start, next_act, next_small, next_shower;
 static int lamp_opa, act_key;
+static struct { uint32_t start, length; } ball = {.length = 6000}, neon = {.length = 2600};   /* 不排隊，start 是下一次開演的時間 */
 
 static void image_dsc(lv_image_dsc_t *d, const uint8_t *data, int w, int h)
 {
@@ -35,6 +37,8 @@ static float clampf(float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 static float bell(float p, float edge) { return clampf(LV_MIN(p, 1 - p) / edge); }
 static bool past(uint32_t t) { return (int32_t)(now - t) >= 0; }
 static float progress(void) { return (float)(now - act_start) / length[act]; }
+/* 還沒開演時是負的，演完大於等於 1 */
+static float solo_progress(uint32_t start, uint32_t len) { return (float)(int32_t)(now - start) / len; }
 
 /* ---- 重畫範圍：這一格畫到的地方，下一格也要重畫才擦得掉 ---- */
 static struct { lv_obj_t *o; lv_area_t a; } drawn[24];
@@ -173,7 +177,18 @@ static void draw_sky(lv_event_t *e)
 static void draw_near(lv_event_t *e)
 {
     lv_layer_t *layer = lv_event_get_layer(e);
-    if (!running || act >= ROTATING) return;
+    if (!running) return;
+    float b = solo_progress(ball.start, ball.length);
+    if (b >= 0 && b < 1) {
+        float y, w, opa;
+        ball_at(b, &y, &w, &opa);
+        for (int i = 0; i < 28; i++) {
+            float a = i * 6.28318f / 28, c = (i + 1) * 6.28318f / 28;
+            line(layer, 387 + w * cosf(a), y + w * .2f * sinf(a), 387 + w * cosf(c), y + w * .2f * sinf(c), 2, 0xb4fcff, opa);
+        }
+    }
+    if (neon_off(solo_progress(neon.start, neon.length))) image(layer, &neon_img, 176, 238, 255, 0);
+    if (act >= ROTATING) return;
     float p = progress();
     if (act == WINDOWS) {
         for (int i = 0, m = window_mask(p); i < 5; i++) {
@@ -185,13 +200,6 @@ static void draw_near(lv_event_t *e)
             image_part(layer, &win_img[hermes], hermes ? 560 : 304, hermes ? 171 : 88, 255,
                        (lv_area_t){dx[hermes][col], y, dx[hermes][col + 1] - 1, y + 13});
         }
-    } else if (act == BALL) {
-        float y, w, opa;
-        ball_at(p, &y, &w, &opa);
-        for (int i = 0; i < 28; i++) {
-            float a = i * 6.28318f / 28, b = (i + 1) * 6.28318f / 28;
-            line(layer, 387 + w * cosf(a), y + w * .2f * sinf(a), 387 + w * cosf(b), y + w * .2f * sinf(b), 2, 0xb4fcff, opa);
-        }
     } else if (act == TUBE) {
         for (int i = 0; i < 12; i++) {
             float k = (p - dots[i].start) / .45f;
@@ -200,8 +208,6 @@ static void draw_near(lv_event_t *e)
             dot(layer, x, y, dots[i].r * 2, 0x39ff9c, opa * .35f);
             dot(layer, x, y, dots[i].r * .7f, 0xc9ffe4, opa);
         }
-    } else if (act == NEON && neon_off(p)) {
-        image(layer, &neon_img, 176, 238, 255, 0);
     }
 }
 
@@ -239,17 +245,32 @@ static void play(int which)
         }
     }
 }
-static void plan_next(void) { next_act = now + lv_rand(10000, 30000); }
+static uint32_t soon(void) { return now + lv_rand(10000, 30000); }
 
-static void invalidate_lights(void)
+static void invalidate_windows(void)
 {
-    static const lv_area_t neon = {176, 238, 211, 277}, windows[] = {{304, 88, 347, 193}, {560, 171, 593, 266}};
-    if (act == NEON) {
-        lv_obj_invalidate_area(near, &neon);
-    } else {
-        lv_obj_invalidate_area(near, &windows[0]);
-        lv_obj_invalidate_area(near, &windows[1]);
+    static const lv_area_t windows[] = {{304, 88, 347, 193}, {560, 171, 593, 266}};
+    lv_obj_invalidate_area(near, &windows[0]);
+    lv_obj_invalidate_area(near, &windows[1]);
+}
+/* 全息球和霓虹招牌：各走各的時間 */
+static void tick_solo(void)
+{
+    static const lv_area_t sign = {176, 238, 211, 277};
+    static bool was_off;
+    float p = solo_progress(ball.start, ball.length), y, w, o;
+    if (p >= 1) {
+        ball.start = soon();
+    } else if (p >= 0) {
+        ball_at(p, &y, &w, &o);
+        touch(near, 387 - w - 3, y - w * .2f - 3, 387 + w + 3, y + w * .2f + 3);
     }
+    p = solo_progress(neon.start, neon.length);
+    if (neon_off(p) != was_off) {
+        was_off = !was_off;
+        lv_obj_invalidate_area(near, &sign);
+    }
+    if (p >= 1) neon.start = soon();
 }
 static void tick(lv_timer_t *t)
 {
@@ -260,9 +281,9 @@ static void tick(lv_timer_t *t)
     ndrawn = 0;
 
     if (act != NONE && now - act_start >= (uint32_t)length[act]) {
-        if (act == WINDOWS || act == NEON) invalidate_lights();
+        if (act == WINDOWS) invalidate_windows();
         act = NONE;
-        plan_next();
+        next_act = soon();
     }
     if (act == NONE && past(next_shower)) {
         next_shower = now + SHOWER_EVERY;
@@ -291,23 +312,21 @@ static void tick(lv_timer_t *t)
         float k, x, y, len;
         if (meteor_at(&meteors[i], &k, &x, &y, &len)) touch(sky, x - 6, y - len * .403f - 4, x + len * .915f + 4, y + 6);
     }
+    tick_solo();
     if (act == NONE || act == SHOWER) return;
-    float p = progress(), x, y, w, o;
+    float p = progress(), x, y;
     if (act == CAR) {
         car_at(LV_MIN(p, JUMP), &x, &y);
         if (p < JUMP) touch(sky, x - 44, y - 22, x + 44, y + 26);
         if (x > FLAME_X) touch(sky, FLAME_X, 47, FLAME_X + 159, 64);
         if (fabsf(p - JUMP) < .035f) touch(sky, 686, 33, 777, 97);
-    } else if (act == BALL) {
-        ball_at(p, &y, &w, &o);
-        touch(near, 387 - w - 3, y - w * .2f - 3, 387 + w + 3, y + w * .2f + 3);
     } else if (act == TUBE) {
         touch(near, 450, 128, 506, 226);
     } else {
-        int key = act == WINDOWS ? window_mask(p) : neon_off(p);
+        int key = window_mask(p);
         if (key == act_key) return;
         act_key = key;
-        invalidate_lights();
+        invalidate_windows();
     }
 }
 
@@ -347,7 +366,9 @@ void portal_idle_run(bool on, bool backup_ok)
     act = NONE;
     lamp_opa = ndrawn = 0;
     memset(meteors, 0, sizeof meteors);
-    plan_next();
+    next_act = soon();
+    ball.start = soon();
+    neon.start = soon();
     next_small = now + 2000;
     lv_obj_invalidate(sky);
     lv_obj_invalidate(near);
